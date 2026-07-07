@@ -42,6 +42,13 @@ static struct VeSettingProperties bool_val = {
 	.max.value.SN32 = 1,
 };
 
+static struct VeSettingProperties ble_enabled_val = {
+	.type = VE_SN32,
+	.def.value.SN32 = 1,
+	.min.value.SN32 = 0,
+	.max.value.SN32 = 1,
+};
+
 static void free_item_data(struct VeItem *item)
 {
 	free(veItemCtx(item)->ptr);
@@ -228,11 +235,21 @@ static void on_contscan_changed(struct VeItem *cont)
 		ble_scan_continuous(val.value.SN32);
 }
 
+static void on_ble_enabled_changed(struct VeItem *item)
+{
+	VeVariant val;
+
+	veItemLocalValue(item, &val);
+	if (veVariantIsValid(&val))
+		ble_scan_set_enabled(val.value.SN32);
+}
+
 int ble_dbus_init(void)
 {
 	struct VeItem *settings = get_settings();
 	struct VeItem *ctl = get_control();
 	struct VeItem *cont;
+	struct VeItem *ble_enabled;
 
 	devices = veItemAlloc(NULL, "");
 	if (!devices)
@@ -241,6 +258,12 @@ int ble_dbus_init(void)
 	cont = veItemCreateSettingsProxy(settings, "Settings/BleSensors",
 		ctl, "ContinuousScan", veVariantFmt, &veUnitNone, &bool_val);
 	veItemSetChanged(cont, on_contscan_changed);
+
+	ble_enabled = veItemCreateSettingsProxy(settings, "Settings/BleSensors",
+		ctl, "Bluetooth/Enabled", veVariantFmt, &veUnitNone,
+		&ble_enabled_val);
+	veItemSetChanged(ble_enabled, on_ble_enabled_changed);
+	on_ble_enabled_changed(ble_enabled);
 
 	return 0;
 }

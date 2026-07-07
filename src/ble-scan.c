@@ -47,11 +47,31 @@ struct hci_device {
 static struct hci_device devices[HCI_MAX_DEV];
 static int num_devices;
 static int cont_scan;
+static int scan_enabled = 1;
+
+static void ble_scan_disable_dev(struct hci_device *dev)
+{
+	hci_le_set_scan_enable(dev->sock, 0, 1, 1000);
+}
+
+static void ble_scan_disable_all(void)
+{
+	int i;
+
+	for (i = 0; i < num_devices; i++)
+		ble_scan_disable_dev(&devices[i]);
+}
 
 static int ble_scan_setup(struct hci_device *dev, int addr_type)
 {
 	int interval = cont_scan ? SCAN_WINDOW : SCAN_INTERVAL;
 	int err;
+
+	if (!scan_enabled) {
+		ble_scan_disable_dev(dev);
+		dev->addr_type = addr_type;
+		return 0;
+	}
 
 	hci_le_set_scan_enable(dev->sock, 0, 1, 1000);
 
@@ -156,6 +176,9 @@ int ble_scan_open(void)
 	int err = -1;
 	int i, j;
 
+	if (!scan_enabled)
+		return 0;
+
 	sock = socket(AF_BLUETOOTH, SOCK_RAW, BTPROTO_HCI);
 	if (sock < 0) {
 		perror("socket");
@@ -188,6 +211,30 @@ out:
 	return num_devices ? 0 : -1;
 }
 
+int ble_scan_set_enabled(int enabled)
+{
+	int i;
+
+	enabled = enabled ? 1 : 0;
+	if (enabled == scan_enabled)
+		return 0;
+
+	scan_enabled = enabled;
+
+	if (!scan_enabled) {
+		ble_scan_disable_all();
+		return 0;
+	}
+
+	if (!num_devices)
+		return ble_scan_open();
+
+	for (i = 0; i < num_devices; i++)
+		ble_scan_setup(&devices[i], devices[i].addr_type);
+
+	return 0;
+}
+
 void ble_scan_continuous(int cont)
 {
 	int i;
@@ -196,6 +243,8 @@ void ble_scan_continuous(int cont)
 		return;
 
 	cont_scan = cont;
+	if (!scan_enabled)
+		return;
 
 	for (i = 0; i < num_devices; i++)
 		ble_scan_setup(&devices[i], devices[i].addr_type);
@@ -379,6 +428,9 @@ void ble_scan_tick(void)
 {
 	static uint32_t ticks = 10 * TICKS_PER_SEC;
 	int i;
+
+	if (!scan_enabled)
+		return;
 
 	if (!--ticks) {
 		ticks = 10 * TICKS_PER_SEC;

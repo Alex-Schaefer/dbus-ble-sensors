@@ -9,6 +9,7 @@
 #define MFG_ID_GARNET	0x0CC0
 
 int ble_scan_open(void);
+int ble_scan_set_enabled(int enabled);
 void ble_scan_continuous(int cont);
 void ble_scan(void);
 void ble_scan_close(void);
